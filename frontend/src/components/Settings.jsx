@@ -53,10 +53,10 @@ export default function Settings({ onClose }) {
       const data = await res.json()
       if (data.error) {
         setStatus({ ok: false, message: data.error })
-      } else if (data.status_code && data.status_code === 200) {
-        setStatus({ ok: true, message: 'Connection successful (200).' })
+      } else if (data.connected) {
+        setStatus({ ok: true, message: data.message || 'Connection successful.' })
       } else {
-        setStatus({ ok: false, message: JSON.stringify(data).slice(0, 800) })
+        setStatus({ ok: false, message: data.message || JSON.stringify(data).slice(0, 800) })
       }
     } catch (err) {
       setStatus({ ok: false, message: String(err) })

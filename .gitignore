@@ -17,19 +17,36 @@ env/
 *.sqlite
 *.sqlite3
 
-# Node
+# Node & Frontend
 node_modules/
+node_modules
 dist/
+dist
+dist-ssr
 .vite/
+*.local
 
-# Build / cache
+# Logs / Build / Cache
+logs
 *.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 .DS_Store
 Thumbs.db
 
-# IDE
+# IDE / Editor
 .vscode/
+!.vscode/extensions.json
 .idea/
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
 
 # Test/debug artifacts
 backend/openapi_dump*.json

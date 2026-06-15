@@ -79,7 +79,7 @@ function App() {
             transition: 'background 0.2s'
           }}
         >
-          BI Publisher Template Builder
+          BI Publisher Template Studio
         </button>
         <div style={{ marginLeft: 'auto' }}>
           <button onClick={() => setShowSettings(true)} style={{ background: 'transparent', color: 'white', border: '1px solid rgba(255,255,255,0.06)', padding: '0.4rem 0.6rem', borderRadius: 6, cursor: 'pointer' }}>Settings</button>

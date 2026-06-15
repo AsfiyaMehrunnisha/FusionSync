@@ -13,6 +13,9 @@ load_dotenv()
 class AIGeneratedResponse(BaseModel):
     is_conversational: bool
     chat_reply: str = ""
+    detected_module: str = ""
+    selected_api: str = ""
+    api_selection_reason: str = ""
     business_understanding: str = ""
     related_tables: List[str] = []
     table_relationships: str = ""
@@ -71,48 +74,14 @@ def process_prompt(user_prompt: str) -> AIGeneratedResponse:
     # 1. Fetch metadata context for RAG
     from metadata.repository import get_table_details
     tables_basic = get_all_tables()
-    
-    # Pass 1: Ask LLM to pick relevant tables (to save tokens)
-    tables_summary = "\n".join([f"- {t['table_name']}: {t['description']} (Module: {t['module']})" for t in tables_basic])
-    selection_prompt = f"""User query: "{user_prompt}"
-
-Available tables:
-{tables_summary}
-
-Which tables are relevant to answer this query? 
-Return a JSON array of table names. Example: ["TABLE_1", "TABLE_2"]"""
-    
-    relevant_table_names = []
-    try:
-        selection_response = completion(
-            model=llm_model,
-            messages=[
-                {"role": "system", "content": "You are a routing assistant. Output ONLY a valid JSON array of strings containing the relevant table names. Do not output anything else. No markdown formatting."},
-                {"role": "user", "content": selection_prompt}
-            ]
-        )
-        selection_content = selection_response.choices[0].message.content
-        clean_selection = selection_content.replace("```json", "").replace("```", "").strip()
-        relevant_table_names = json.loads(clean_selection)
-        if not isinstance(relevant_table_names, list):
-            relevant_table_names = [t["table_name"] for t in tables_basic] # fallback
-    except Exception as e:
-        # fallback to all tables if LLM fails
-        relevant_table_names = [t["table_name"] for t in tables_basic]
-
-    # Limit to top 10 tables just in case to prevent token limit
-    relevant_table_names = relevant_table_names[:10]
-
     tables_detailed = []
-    for t_name in relevant_table_names:
-        # Ensure the table actually exists
-        if any(t["table_name"] == t_name for t in tables_basic):
-            tables_detailed.append(get_table_details(t_name))
+    for t in tables_basic:
+        tables_detailed.append(get_table_details(t["table_name"]))
         
     synonyms = get_synonyms()
     metadata_context = f"Tables Available:\n{json.dumps(tables_detailed, indent=2)}\nBusiness Rules:\n{json.dumps(synonyms, indent=2)}"
 
-    # 2. Call LLM
+    # 2. Call LLM (single pass)
     try:
         response = completion(
             model=llm_model,
@@ -131,13 +100,23 @@ Return a JSON array of table names. Example: ["TABLE_1", "TABLE_2"]"""
             clean_content = content.replace("```json", "").replace("```", "").strip()
             data = json.loads(clean_content)
             
-            # 3. If generated_sql is empty, treat as conversational
+            # Confidence gating
+            confidence = data.get("confidence_score", 100)
             generated_sql = data.get("generated_sql", "").strip()
-            if not generated_sql or len(generated_sql) < 10:
-                reply = (data.get("business_understanding") or
+            
+            if confidence < 80 or not generated_sql or len(generated_sql) < 10:
+                reply = (data.get("chat_reply") or
+                         data.get("business_understanding") or
                          data.get("sql_explanation") or
-                         "I'm here to help! Ask me about Oracle Fusion data — invoices, suppliers, employees, projects, and more.")
-                return AIGeneratedResponse(is_conversational=True, chat_reply=reply)
+                         "I'm not confident enough to generate a query for that. Could you please clarify your request?")
+                return AIGeneratedResponse(
+                    is_conversational=True,
+                    chat_reply=reply,
+                    detected_module=data.get("detected_module", ""),
+                    selected_api=data.get("selected_api", ""),
+                    api_selection_reason=data.get("api_selection_reason", ""),
+                    confidence_score=confidence
+                )
 
             validation_result = SQLValidator.validate(generated_sql)
 
@@ -146,8 +125,6 @@ Return a JSON array of table names. Example: ["TABLE_1", "TABLE_2"]"""
             if validation_result.get("warnings"):
                 opt_notes = " | ".join(validation_result["warnings"]) + (f" | {opt_notes}" if opt_notes else "")
 
-            # SELECT * only drops confidence by 10, not to 0
-            confidence = data.get("confidence_score", 80)
             if not validation_result["is_valid"]:
                 confidence = 0
             elif validation_result.get("warnings"):
@@ -155,6 +132,9 @@ Return a JSON array of table names. Example: ["TABLE_1", "TABLE_2"]"""
 
             return AIGeneratedResponse(
                 is_conversational=False,
+                detected_module=data.get("detected_module", ""),
+                selected_api=data.get("selected_api", ""),
+                api_selection_reason=data.get("api_selection_reason", ""),
                 business_understanding=data.get("business_understanding", ""),
                 related_tables=data.get("related_tables", []),
                 table_relationships=data.get("table_relationships", ""),

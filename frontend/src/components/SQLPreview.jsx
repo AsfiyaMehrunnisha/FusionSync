@@ -3,6 +3,57 @@ export default function SQLPreview({ result }) {
 
   return (
     <div className="glass-panel animate-fade-in" style={{ padding: '1.5rem' }}>
+      {/* Module Detection Card */}
+      {result.detected_module && (
+        <div style={{ 
+          background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(168, 85, 247, 0.15))',
+          border: '1px solid rgba(168, 85, 247, 0.3)',
+          borderRadius: '12px',
+          padding: '1.25rem',
+          marginBottom: '1.5rem',
+          position: 'relative',
+          overflow: 'hidden'
+        }}>
+          <div style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            height: '100%',
+            width: '4px',
+            background: 'linear-gradient(to bottom, #6366f1, #a855f7)'
+          }} />
+          
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2rem', alignItems: 'center' }}>
+            <div>
+              <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', tracking: '0.05em', color: 'rgba(255, 255, 255, 0.5)', marginBottom: '0.25rem', fontWeight: 'bold' }}>
+                Detected Module
+              </div>
+              <div style={{ fontSize: '1.1rem', fontWeight: '700', color: '#f8fafc' }}>
+                {result.detected_module}
+              </div>
+            </div>
+            
+            <div>
+              <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', tracking: '0.05em', color: 'rgba(255, 255, 255, 0.5)', marginBottom: '0.25rem', fontWeight: 'bold' }}>
+                Target REST API
+              </div>
+              <div style={{ fontSize: '1.1rem', fontWeight: '700', color: '#a855f7', fontFamily: 'monospace' }}>
+                {result.selected_api}
+              </div>
+            </div>
+
+            <div style={{ flex: 1, minWidth: '200px' }}>
+              <div style={{ fontSize: '0.75rem', textTransform: 'uppercase', tracking: '0.05em', color: 'rgba(255, 255, 255, 0.5)', marginBottom: '0.25rem', fontWeight: 'bold' }}>
+                Routing Reason
+              </div>
+              <div style={{ fontSize: '0.9rem', color: '#cbd5e1', fontStyle: 'italic' }}>
+                "{result.api_selection_reason}"
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <h3 style={{ margin: 0 }}>Generated SQL</h3>
         <div style={{ 

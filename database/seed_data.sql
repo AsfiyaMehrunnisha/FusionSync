@@ -215,3 +215,60 @@ INSERT INTO business_synonyms (business_term, sql_condition, module) VALUES
 ('item master', 'EGP_SYSTEM_ITEMS_B', 'ITEMS'),
 ('open PO', 'PO_HEADERS_ALL.CLOSED_CODE = ''OPEN''', 'PO'),
 ('posted journal', 'GL_JE_HEADERS.STATUS = ''P''', 'GL');
+
+-- Additional Tables for Enterprise Upgrade
+INSERT INTO fusion_tables (table_name, module, description) VALUES
+('RA_CUST_TRX_TYPES_ALL', 'AR', 'Receivables Transaction Types'),
+('GL_CODE_COMBINATIONS', 'GL', 'GL Code Combinations (Chart of Accounts)'),
+('GL_LEDGERS', 'GL', 'General Ledger Ledgers'),
+('INV_ONHAND_QUANTITIES_DETAIL', 'INV', 'Inventory Onhand Quantities'),
+('INV_MATERIAL_TXNS', 'INV', 'Inventory Material Transactions'),
+('FA_ADDITIONS_B', 'FA', 'Asset Additions Asset Master'),
+('FA_BOOK_CONTROLS', 'FA', 'Asset Book Controls'),
+('HR_ALL_ORGANIZATION_UNITS_F', 'HCM', 'Business Units / Organization Units');
+
+-- Columns for New Tables
+INSERT INTO fusion_columns (table_name, column_name, datatype, meaning) VALUES
+('RA_CUST_TRX_TYPES_ALL', 'CUST_TRX_TYPE_SEQ_ID', 'NUMBER', 'Primary Key'),
+('RA_CUST_TRX_TYPES_ALL', 'NAME', 'VARCHAR2', 'Transaction Type Name'),
+('RA_CUST_TRX_TYPES_ALL', 'TYPE', 'VARCHAR2', 'Transaction Type Class'),
+('GL_CODE_COMBINATIONS', 'CODE_COMBINATION_ID', 'NUMBER', 'Primary Key'),
+('GL_CODE_COMBINATIONS', 'SEGMENT1', 'VARCHAR2', 'Company Segment'),
+('GL_CODE_COMBINATIONS', 'SEGMENT2', 'VARCHAR2', 'Department Segment'),
+('GL_CODE_COMBINATIONS', 'SEGMENT3', 'VARCHAR2', 'Account Segment'),
+('GL_CODE_COMBINATIONS', 'ACCOUNT_TYPE', 'VARCHAR2', 'Account Type Flag'),
+('GL_LEDGERS', 'LEDGER_ID', 'NUMBER', 'Primary Key'),
+('GL_LEDGERS', 'NAME', 'VARCHAR2', 'Ledger Name'),
+('GL_LEDGERS', 'CURRENCY_CODE', 'VARCHAR2', 'Ledger Currency'),
+('INV_ONHAND_QUANTITIES_DETAIL', 'ONHAND_QUANTITY_ID', 'NUMBER', 'Primary Key'),
+('INV_ONHAND_QUANTITIES_DETAIL', 'INVENTORY_ITEM_ID', 'NUMBER', 'FK to EGP_SYSTEM_ITEMS_B'),
+('INV_ONHAND_QUANTITIES_DETAIL', 'ORGANIZATION_ID', 'NUMBER', 'FK to INV_ORG_PARAMETERS'),
+('INV_ONHAND_QUANTITIES_DETAIL', 'SUBINVENTORY_CODE', 'VARCHAR2', 'Subinventory Code'),
+('INV_ONHAND_QUANTITIES_DETAIL', 'QUANTITY_ON_HAND', 'NUMBER', 'Quantity on Hand'),
+('INV_MATERIAL_TXNS', 'TRANSACTION_ID', 'NUMBER', 'Primary Key'),
+('INV_MATERIAL_TXNS', 'INVENTORY_ITEM_ID', 'NUMBER', 'FK to EGP_SYSTEM_ITEMS_B'),
+('INV_MATERIAL_TXNS', 'ORGANIZATION_ID', 'NUMBER', 'FK to INV_ORG_PARAMETERS'),
+('INV_MATERIAL_TXNS', 'TRANSACTION_QUANTITY', 'NUMBER', 'Transaction Quantity'),
+('INV_MATERIAL_TXNS', 'TRANSACTION_DATE', 'DATE', 'Transaction Date'),
+('INV_MATERIAL_TXNS', 'SUBINVENTORY_CODE', 'VARCHAR2', 'Subinventory Code'),
+('FA_ADDITIONS_B', 'ASSET_ID', 'NUMBER', 'Primary Key'),
+('FA_ADDITIONS_B', 'ASSET_NUMBER', 'VARCHAR2', 'Asset Number'),
+('FA_ADDITIONS_B', 'ASSET_TYPE', 'VARCHAR2', 'Asset Type'),
+('FA_BOOK_CONTROLS', 'BOOK_TYPE_CODE', 'VARCHAR2', 'Primary Key - Book Type Code'),
+('FA_BOOK_CONTROLS', 'BOOK_TYPE_NAME', 'VARCHAR2', 'Asset Book Name'),
+('HR_ALL_ORGANIZATION_UNITS_F', 'ORGANIZATION_ID', 'NUMBER', 'Primary Key'),
+('HR_ALL_ORGANIZATION_UNITS_F', 'NAME', 'VARCHAR2', 'Organization/Business Unit Name');
+
+-- Relationships for New Tables
+INSERT INTO fusion_relationships (parent_table, child_table, join_condition) VALUES
+('RA_CUST_TRX_TYPES_ALL', 'RA_CUSTOMER_TRX_ALL', 'RA_CUST_TRX_TYPES_ALL.CUST_TRX_TYPE_SEQ_ID = RA_CUSTOMER_TRX_ALL.CUST_TRX_TYPE_SEQ_ID'),
+('GL_CODE_COMBINATIONS', 'GL_JE_LINES', 'GL_CODE_COMBINATIONS.CODE_COMBINATION_ID = GL_JE_LINES.CODE_COMBINATION_ID'),
+('GL_LEDGERS', 'GL_JE_HEADERS', 'GL_LEDGERS.LEDGER_ID = GL_JE_HEADERS.LEDGER_ID'),
+('EGP_SYSTEM_ITEMS_B', 'INV_ONHAND_QUANTITIES_DETAIL', 'EGP_SYSTEM_ITEMS_B.INVENTORY_ITEM_ID = INV_ONHAND_QUANTITIES_DETAIL.INVENTORY_ITEM_ID'),
+('EGP_SYSTEM_ITEMS_B', 'INV_MATERIAL_TXNS', 'EGP_SYSTEM_ITEMS_B.INVENTORY_ITEM_ID = INV_MATERIAL_TXNS.INVENTORY_ITEM_ID');
+
+-- Synonyms for New Modules
+INSERT INTO business_synonyms (business_term, sql_condition, module) VALUES
+('on-hand balance', 'INV_ONHAND_QUANTITIES_DETAIL.QUANTITY_ON_HAND > 0', 'INV'),
+('capitalized asset', 'FA_ADDITIONS_B.ASSET_TYPE = ''CAPITALIZED''', 'FA'),
+('ledger usd', 'GL_LEDGERS.CURRENCY_CODE = ''USD''', 'GL');

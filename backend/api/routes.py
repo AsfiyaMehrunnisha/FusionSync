@@ -1,9 +1,10 @@
 import os
 from pathlib import Path
-from fastapi import APIRouter
+from fastapi import APIRouter, UploadFile, File, Form
 from pydantic import BaseModel
 from ai.orchestrator import process_prompt, AIGeneratedResponse
-from ai.template_generator import generate_template, TemplateResponse
+from ai.template_generator import generate_template, refine_template, TemplateResponse
+from ai.document_compiler import compile_to_rtf, compile_to_docx, compile_to_xlsx
 from metadata.repository import get_all_tables, get_table_details
 from database.fusion_connection import (
     execute_query, get_table_data,
@@ -23,7 +24,15 @@ class ExecuteRequest(BaseModel):
 class TemplateRequest(BaseModel):
     xml_data: str
     description: str
-    template_type: str
+
+class RefineRequest(BaseModel):
+    xml_data: str
+    current_state: dict
+    user_message: str
+
+class DownloadRequest(BaseModel):
+    template_state: dict
+    format: str # 'rtf', 'docx', 'xlsx'
 
 class FusionCreds(BaseModel):
     url: str
@@ -41,11 +50,60 @@ def chat_endpoint(request: ChatRequest):
 def execute_endpoint(request: ExecuteRequest):
     return execute_query(request.sql)
 
-# ── Template ──────────────────────────────────────────────────────────────────
+# ── Template (JSON body) ──────────────────────────────────────────────────────
 
 @router.post("/template/generate", response_model=TemplateResponse)
 def generate_template_endpoint(request: TemplateRequest):
-    return generate_template(request.xml_data, request.description, request.template_type)
+    return generate_template(request.xml_data, request.description)
+
+# ── Template (multipart file upload) ─────────────────────────────────────────
+
+@router.post("/template/generate-from-file", response_model=TemplateResponse)
+async def generate_template_from_file(
+    file: UploadFile = File(...),
+    description: str = Form(...),
+):
+    """
+    Accept an uploaded .xml file, read its contents, and generate a BI Publisher
+    template state — identical logic to the JSON endpoint but accepts a real file upload.
+    """
+    try:
+        raw_bytes = await file.read()
+        xml_data  = raw_bytes.decode("utf-8", errors="replace")
+    except Exception as e:
+        return TemplateResponse(success=False, error_message=f"Could not read uploaded file: {e}")
+
+    return generate_template(xml_data, description)
+
+# ── Template Refinement ───────────────────────────────────────────────────────
+
+@router.post("/template/refine", response_model=TemplateResponse)
+def refine_template_endpoint(request: RefineRequest):
+    return refine_template(request.xml_data, request.current_state, request.user_message)
+
+# ── Template Download ─────────────────────────────────────────────────────────
+
+from fastapi.responses import Response
+
+@router.post("/template/download")
+def download_template_endpoint(request: DownloadRequest):
+    fmt = request.format.lower()
+    state = request.template_state
+    
+    try:
+        if fmt == "rtf":
+            content = compile_to_rtf(state)
+            return Response(content=content.encode("utf-8"), media_type="application/rtf")
+        elif fmt == "docx":
+            content = compile_to_docx(state)
+            return Response(content=content, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        elif fmt == "xlsx":
+            content = compile_to_xlsx(state)
+            return Response(content=content, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        else:
+            return {"error": "Unsupported format"}
+    except Exception as e:
+        return {"error": str(e)}
 
 # ── Metadata ──────────────────────────────────────────────────────────────────
 
@@ -109,9 +167,9 @@ def fusion_save(req: FusionCreds):
         existing_lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
 
         updates = {
-            "FUSION_URL":        req.url.rstrip("/"),
-            "FUSION_USERNAME":   req.username,
-            "FUSION_PASSWORD":   req.password,
+            "FUSION_URL":        req.url.strip().rstrip("/"),
+            "FUSION_USERNAME":   req.username.strip(),
+            "FUSION_PASSWORD":   req.password.strip(),
             "FUSION_VERIFY_SSL": str(req.verify_ssl).lower(),
         }
 

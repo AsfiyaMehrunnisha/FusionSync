@@ -3,14 +3,15 @@ import { useState, useEffect, useMemo } from 'react';
 const API = 'http://localhost:8000/api';
 
 export default function DataGrid({ generatedSql, relatedTables = [] }) {
-  const [activeTable, setActiveTable]   = useState(null); // null = primary (use SQL)
-  const [allData, setAllData]           = useState([]);
-  const [columns, setColumns]           = useState([]);
-  const [isLoading, setIsLoading]       = useState(false);
-  const [error, setError]               = useState(null);
-  const [endpoint, setEndpoint]         = useState('');
-  const [rowCount, setRowCount]         = useState(0);
-  const [searchTerm, setSearchTerm]     = useState('');
+  const [activeTable, setActiveTable]       = useState(null); // null = primary (use SQL)
+  const [allData, setAllData]               = useState([]);
+  const [columns, setColumns]               = useState([]);       // REST field keys
+  const [columnLabels, setColumnLabels]     = useState({});       // key → display label
+  const [isLoading, setIsLoading]           = useState(false);
+  const [error, setError]                   = useState(null);
+  const [endpoint, setEndpoint]             = useState('');
+  const [rowCount, setRowCount]             = useState(0);
+  const [searchTerm, setSearchTerm]         = useState('');
 
   // When SQL changes: reset to primary table view
   useEffect(() => {
@@ -22,30 +23,37 @@ export default function DataGrid({ generatedSql, relatedTables = [] }) {
 
   // When user clicks a related table tab
   useEffect(() => {
-    if (activeTable === null) return; // handled by SQL effect
+    if (activeTable === null) return;
     setSearchTerm('');
     fetchTable(activeTable);
   }, [activeTable]);
+
+  const _applyResult = (result) => {
+    setColumns(result.columns || []);
+    // column_labels from backend (REST key → friendly label), fallback to key itself
+    setColumnLabels(result.column_labels || {});
+    setAllData(result.data || []);
+    setEndpoint(result.rest_endpoint || '');
+    setRowCount(result.total_fetched || 0);
+  };
 
   const fetchPrimary = async () => {
     setIsLoading(true);
     setError(null);
     setAllData([]);
     setColumns([]);
+    setColumnLabels({});
     try {
       const res    = await fetch(`${API}/execute`, {
-        method: 'POST',
+        method:  'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sql: generatedSql }),
+        body:    JSON.stringify({ sql: generatedSql }),
       });
       const result = await res.json();
       if (result.error) {
         setError(result.error);
       } else {
-        setColumns(result.columns || []);
-        setAllData(result.data || []);
-        setEndpoint(result.rest_endpoint || '');
-        setRowCount(result.total_fetched || 0);
+        _applyResult(result);
       }
     } catch (err) {
       setError('Cannot reach backend: ' + err.message);
@@ -59,16 +67,14 @@ export default function DataGrid({ generatedSql, relatedTables = [] }) {
     setError(null);
     setAllData([]);
     setColumns([]);
+    setColumnLabels({});
     try {
       const res    = await fetch(`${API}/fusion/table/${tableName}?limit=100`);
       const result = await res.json();
       if (result.error) {
         setError(result.error);
       } else {
-        setColumns(result.columns || []);
-        setAllData(result.data || []);
-        setEndpoint(result.rest_endpoint || '');
-        setRowCount(result.total_fetched || 0);
+        _applyResult(result);
       }
     } catch (err) {
       setError('Cannot reach backend: ' + err.message);
@@ -97,8 +103,6 @@ export default function DataGrid({ generatedSql, relatedTables = [] }) {
 
   if (!generatedSql) return null;
 
-  // Determine which tables to show as tabs
-  // Primary table is always first; add others that are different REST endpoints
   const tablesForTabs = relatedTables.length > 1 ? relatedTables : [];
 
   return (
@@ -129,7 +133,7 @@ export default function DataGrid({ generatedSql, relatedTables = [] }) {
         </button>
       </div>
 
-      {/* ── Table tabs (only shown when AI found multiple related tables) ── */}
+      {/* ── Table tabs ── */}
       {tablesForTabs.length > 0 && (
         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
           <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', alignSelf: 'center', marginRight: '0.25rem' }}>
@@ -145,8 +149,7 @@ export default function DataGrid({ generatedSql, relatedTables = [] }) {
                   else setActiveTable(tbl);
                 }}
                 style={{
-                  padding: '0.3rem 0.85rem',
-                  borderRadius: '999px',
+                  padding: '0.3rem 0.85rem', borderRadius: '999px',
                   border: isActive
                     ? '1px solid rgba(99,102,241,0.8)'
                     : '1px solid rgba(255,255,255,0.15)',
@@ -167,9 +170,20 @@ export default function DataGrid({ generatedSql, relatedTables = [] }) {
         </div>
       )}
 
-      {/* ── Search bar ── */}
+      {/* ── Row count badge + Search bar ── */}
       {!isLoading && allData.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.75rem' }}>
+          {/* Column / row summary */}
+          <div style={{
+            fontSize: '0.75rem', color: 'var(--text-secondary)',
+            background: 'rgba(255,255,255,0.05)',
+            padding: '0.25rem 0.65rem', borderRadius: '999px',
+            border: '1px solid rgba(255,255,255,0.08)', whiteSpace: 'nowrap',
+          }}>
+            {columns.length} col{columns.length !== 1 ? 's' : ''} · {allData.length} row{allData.length !== 1 ? 's' : ''}
+          </div>
+
+          {/* Search */}
           <div style={{
             flex: 1, display: 'flex', alignItems: 'center',
             background: 'rgba(255,255,255,0.06)',
@@ -179,7 +193,7 @@ export default function DataGrid({ generatedSql, relatedTables = [] }) {
             <span style={{ color: 'var(--text-secondary)', marginRight: '0.5rem', fontSize: '0.9rem' }}>🔍</span>
             <input
               type="text"
-              placeholder="Search any column — Invoice Number, Supplier Name, Created By, Status…"
+              placeholder="Search any column…"
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
               style={{
@@ -226,14 +240,15 @@ export default function DataGrid({ generatedSql, relatedTables = [] }) {
         <div style={{ overflowX: 'auto', background: 'rgba(0,0,0,0.2)', borderRadius: '8px' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
-              <tr style={{ background: 'rgba(255,255,255,0.07)', borderBottom: '1px solid var(--border-color)' }}>
+              <tr style={{ background: 'rgba(255,255,255,0.07)', borderBottom: '2px solid rgba(99,102,241,0.3)' }}>
                 {columns.map(col => (
                   <th key={col} style={{
-                    padding: '0.7rem 1rem', fontSize: '0.73rem',
-                    color: 'var(--text-secondary)', whiteSpace: 'nowrap',
-                    fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.05em',
+                    padding: '0.75rem 1rem', fontSize: '0.73rem',
+                    color: '#a5b4fc', whiteSpace: 'nowrap',
+                    fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.06em',
                   }}>
-                    {col}
+                    {/* Use the friendly display label from backend; fallback to raw key */}
+                    {columnLabels[col] || col}
                   </th>
                 ))}
               </tr>
@@ -245,16 +260,20 @@ export default function DataGrid({ generatedSql, relatedTables = [] }) {
                   style={{
                     borderBottom: '1px solid rgba(255,255,255,0.04)',
                     background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.02)',
+                    transition: 'background 0.12s',
                   }}
+                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(99,102,241,0.07)'}
+                  onMouseLeave={e => e.currentTarget.style.background = i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.02)'}
                 >
                   {columns.map(col => {
+                    // Data is keyed by exact REST field name — always safe
                     const val     = row[col];
                     const display = val !== null && val !== undefined ? String(val) : '—';
                     const isMatch = searchTerm && display.toLowerCase().includes(searchTerm.toLowerCase());
                     return (
                       <td key={col} style={{
                         padding: '0.6rem 1rem', fontSize: '0.85rem', whiteSpace: 'nowrap',
-                        color: (val === null || val === undefined) ? 'var(--text-secondary)' : 'inherit',
+                        color: (val === null || val === undefined) ? 'rgba(255,255,255,0.25)' : 'inherit',
                         background: isMatch ? 'rgba(99,102,241,0.15)' : 'transparent',
                       }}>
                         {isMatch ? <Highlight text={display} term={searchTerm} /> : display}
